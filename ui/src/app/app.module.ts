@@ -6,15 +6,25 @@ import { ReactiveFormsModule, FormsModule } from '@angular/forms';
 
 import { AppRoutingModule } from './app-routing.module';
 import { AppComponent } from './app.component';
-import { UserListComponent } from './components/user-list/user-list.component';
-import { UserFormComponent } from './components/user-form/user-form.component';
+import { HomeComponent } from './components/home/home.component';
+import { DashboardComponent } from './components/dashboard/dashboard.component';
+import { SidebarLeftComponent } from './components/sidebar-left/sidebar-left.component';
+import { MainContentComponent } from './components/main-content/main-content.component';
+import { SidebarRightComponent } from './components/sidebar-right/sidebar-right.component';
+import { ChatComponent } from './components/chat/chat.component';
+import { LoginComponent } from './components/login/login.component';
 import { ApiKeyInterceptor } from './interceptors/api-key.interceptor';
 
 @NgModule({
   declarations: [
     AppComponent,
-    UserListComponent,
-    UserFormComponent
+    HomeComponent,
+    DashboardComponent,
+    SidebarLeftComponent,
+    MainContentComponent,
+    SidebarRightComponent,
+    ChatComponent,
+    LoginComponent
   ],
   imports: [
     BrowserModule,

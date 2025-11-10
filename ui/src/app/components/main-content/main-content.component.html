@@ -1,0 +1,75 @@
+<div class="main-content-container">
+  <!-- Welcome View -->
+  <div *ngIf="currentView === 'welcome'" class="discussion-card">
+    <div class="card-header">
+      <div class="header-left">
+        <img src="assets/icons/discussion.svg" alt="Discussion" class="discussion-icon">
+        <div class="header-text">
+          <h3>New Discussion</h3>
+          <p>{{ messageCount }} Messages</p>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button class="export-btn">
+          <span>Export</span>
+          <img src="assets/icons/export.svg" alt="Export" class="icon">
+        </button>
+        <button class="menu-btn">
+          <img src="assets/icons/menu.svg" alt="Menu" class="menu-icon">
+        </button>
+      </div>
+    </div>
+
+    <!-- Ready to Help Section -->
+    <div class="ready-section">
+      <img src="assets/icons/star.svg" alt="Ready" class="ready-icon">
+      <h2>Ready to help you</h2>
+      <p>Start a conversation by asking a question below. I'll search through the knowledge base to provide accurate answers.</p>
+    </div>
+
+    <!-- Question Input -->
+    <div class="question-input-section">
+      <div class="input-wrapper">
+        <button class="add-btn">
+          <span class="plus-icon">+</span>
+        </button>
+        <input
+          type="text"
+          [(ngModel)]="userQuestion"
+          (keyup.enter)="sendMessage()"
+          placeholder="Ask me anything..."
+          class="question-input"
+        />
+        <button (click)="sendMessage()" class="send-btn">
+          <img src="assets/icons/send.svg" alt="Send" class="send-icon">
+        </button>
+      </div>
+    </div>
+
+    <!-- Popular Questions -->
+    <div class="popular-questions">
+      <h4>Popular Questions</h4>
+      <div class="questions-list">
+        <div *ngFor="let q of popularQuestions"
+             class="question-item"
+             (click)="selectQuestion(q.question)">
+          <img src="assets/icons/clock.svg" alt="Clock" class="question-icon">
+          <span class="question-text">{{ q.question }}</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Chat View -->
+  <app-chat
+    *ngIf="currentView === 'chat'"
+    class="chat-view"
+    [chatTitle]="chatTitle"
+    [messageCount]="messageCount"
+    [messagePairs]="messagePairs"
+    [currentUserMessage]="currentUserMessage"
+    (sendMessage)="onChatSendMessage($event)"
+    (backToWelcome)="backToWelcome()">
+  </app-chat>
+</div>
+

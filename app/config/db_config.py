@@ -6,7 +6,7 @@ from typing import Dict, Any
 class DatabaseConfig:
     """Load database configuration from db_config.json file."""
     
-    def __init__(self, config_file: str = "app/db_config.json"):
+    def __init__(self, config_file: str = "app/config/db_config.json"):
         self.config_file = config_file
         self.config = self._load_config()
     

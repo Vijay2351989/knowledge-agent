@@ -1,0 +1,44 @@
+<!-- Previous Conversations Section -->
+<div class="sidebar-section conversations-container">
+  <h3 class="section-title">Previous Conversations</h3>
+  <p class="section-subtitle">Select or start a new discussion</p>
+
+  <button class="start-new-btn" (click)="startNewConversation()">
+    <img src="assets/icons/plus.svg" alt="Plus" class="icon">
+    Start new
+  </button>
+
+  <div class="conversations-list">
+    <button *ngFor="let conv of conversations"
+            class="conversation-item"
+            [class.active]="selectedConversationId === conv.id"
+            (click)="onConversationClick(conv)">
+      <img src="assets/icons/document.svg" alt="Document" class="conv-icon">
+      <div class="conv-content">
+        <div class="conv-title">{{ conv.title }}</div>
+        <div class="conv-date">{{ conv.date }}</div>
+      </div>
+    </button>
+  </div>
+</div>
+
+<!-- Knowledge Base Updates Section -->
+<div class="sidebar-section updates-container">
+  <h3 class="section-title">Knowledge Base Updates</h3>
+  <p class="section-subtitle">Recent changes and additions</p>
+
+  <div class="updates-list">
+    <div *ngFor="let update of knowledgeUpdates" class="update-item">
+      <img src="assets/icons/knowledge-base.svg" alt="Knowledge Base" class="update-icon">
+      <div class="update-content">
+        <div class="update-title">{{ update.title }}</div>
+        <div class="update-description">{{ update.description }}</div>
+        <div class="update-meta">
+          <span class="update-status" [class]="update.status">{{ update.status }}</span>
+          <span class="update-date">{{ update.date }}</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+

@@ -1,0 +1,86 @@
+<div class="chat-container">
+  <!-- Chat Header -->
+  <div class="chat-header">
+    <div class="header-left">
+      <img src="assets/icons/discussion.svg" alt="Discussion" class="discussion-icon">
+      <div class="header-text">
+        <h3>{{ chatTitle }}</h3>
+        <p>{{ messageCount }} Messages</p>
+      </div>
+    </div>
+    <div class="header-actions">
+      <button class="export-btn">
+        <span>Export</span>
+        <img src="assets/icons/export.svg" alt="Export" class="icon">
+      </button>
+      <button class="menu-btn">
+        <img src="assets/icons/menu.svg" alt="Menu" class="menu-icon">
+      </button>
+    </div>
+  </div>
+
+  <!-- Chat Messages Area -->
+  <div class="chat-messages" #messagesContainer>
+    <!-- Message Pairs -->
+    <div *ngFor="let pair of messagePairs" class="message-pair">
+      <!-- User Message -->
+      <div class="user-message">
+        <div class="message-content">{{ pair.userMessage.content }}</div>
+        <div class="message-time">{{ pair.userMessage.timestamp }}</div>
+      </div>
+
+      <!-- Bot Response -->
+      <div class="bot-response">
+        <div class="response-content">
+          <div class="confidence-badge">{{ pair.botResponse.confidence }}</div>
+          <div class="content-text">{{ pair.botResponse.content }}</div>
+          <div class="response-actions">
+            <button class="action-btn">
+              <img src="assets/icons/copy.svg" alt="Copy" class="action-icon">
+              Copy
+            </button>
+            <button class="action-btn">
+              <img src="assets/icons/flag.svg" alt="Flag" class="action-icon">
+              Flag
+            </button>
+            <button class="action-btn">
+              <img src="assets/icons/pin.svg" alt="Pin" class="action-icon">
+              Pin
+            </button>
+          </div>
+        </div>
+        <div class="response-time">{{ pair.botResponse.timestamp }}</div>
+      </div>
+    </div>
+
+    <!-- Current User Message (waiting for response) -->
+    <div *ngIf="currentUserMessage" class="message-pair">
+      <div class="user-message">
+        <div class="message-content">{{ currentUserMessage.content }}</div>
+        <div class="message-time">{{ currentUserMessage.timestamp }}</div>
+      </div>
+      <div class="bot-response-loading">
+        <div class="loading-spinner"></div>
+        <span>Thinking...</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Chat Input -->
+  <div class="chat-input-section">
+    <div class="input-wrapper">
+      <span class="search-icon">🔍</span>
+      <input
+        type="text"
+        [(ngModel)]="newChatQuestion"
+        (keyup.enter)="sendChatMessage()"
+        placeholder="Ask question or search information..."
+        class="chat-input"
+      />
+      <button (click)="sendChatMessage()" class="send-btn">
+        <img src="assets/icons/send.svg" alt="Send" class="send-icon">
+      </button>
+    </div>
+  </div>
+</div>
+

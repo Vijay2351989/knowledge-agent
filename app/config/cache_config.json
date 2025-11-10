@@ -1,0 +1,18 @@
+{
+  "host": "infinispan",
+  "port": 11222,
+  "username": "admin",
+  "password": "admin",
+  "protocol": "rest",
+  "caches": {
+    "default": {
+      "enabled": true,
+      "memory_size": "50MB",
+      "ttl_hours": 2,
+      "l1_size": "5MB",
+      "l1_expiration_minutes": 30,
+      "description": "Default cache"
+    }
+  }
+}
+

@@ -1,0 +1,54 @@
+<div class="dashboard-container">
+  <!-- Header -->
+  <div class="dashboard-header">
+    <div class="header-content">
+      <div class="logo-section">
+        <img src="assets/icons/logo.svg" alt="Knowledge Agent Logo" class="logo">
+        <div class="header-text">
+          <h1>Knowledge Agent</h1>
+          <p>Lorem Ipsum is simply dummy text of the printing and typesetting industry.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Navigation Tabs and Content Wrapper -->
+  <div class="tabs-and-content-wrapper">
+    <!-- Navigation Tabs -->
+    <div class="tabs-container">
+      <div class="tabs">
+        <button *ngFor="let tab of tabs"
+                [class.active]="activeTab === tab.id"
+                (click)="setActiveTab(tab.id)"
+                class="tab-button">
+          {{ tab.label }}
+        </button>
+      </div>
+    </div>
+
+    <!-- Main Content -->
+    <div class="dashboard-content">
+      <!-- Left Sidebar -->
+      <div class="sidebar-left">
+        <app-sidebar-left
+          (startNewChat)="onStartNewChat()"
+          (selectConversation)="onSelectConversation($event)"
+          (goToWelcome)="onGoToWelcome()">
+        </app-sidebar-left>
+      </div>
+
+      <!-- Center Content -->
+      <div class="main-content">
+        <app-main-content
+          (conversationCreated)="addConversationToSidebar($event)">
+        </app-main-content>
+      </div>
+
+      <!-- Right Sidebar (Only for Librarian) -->
+      <div class="sidebar-right" *ngIf="isLibrarian">
+        <app-sidebar-right></app-sidebar-right>
+      </div>
+    </div>
+  </div>
+</div>
+

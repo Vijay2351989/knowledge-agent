@@ -1,0 +1,42 @@
+<!-- Stats Section -->
+<div class="stats-section">
+  <div *ngFor="let stat of stats" class="stat-card" [style.background-color]="stat.color">
+    <div class="stat-icon">{{ stat.icon }}</div>
+    <div class="stat-content">
+      <div class="stat-number">{{ stat.number }}</div>
+      <div class="stat-text">
+        <div class="stat-label">{{ stat.label }}</div>
+        <div class="stat-sublabel">{{ stat.sublabel }}</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Quick Actions Section -->
+<div class="quick-actions-section">
+  <h3 class="section-title">Quick action</h3>
+  
+  <div class="actions-grid">
+    <div *ngFor="let action of quickActions" class="action-card" [style.border-top-color]="action.color">
+      <div class="action-icon">{{ action.icon }}</div>
+      <div class="action-title">{{ action.title }}</div>
+      <div class="action-description">{{ action.description }}</div>
+    </div>
+  </div>
+</div>
+
+<!-- Unanswered Questions Section -->
+<div class="unanswered-section">
+  <h3 class="section-title">Unanswered Questions</h3>
+  
+  <div class="questions-list">
+    <div *ngFor="let q of unansweredQuestions" class="question-card">
+      <div class="question-text">{{ q.question }}</div>
+      <div class="question-meta">
+        <span class="asked-time">{{ q.askedTime }}</span>
+        <span class="views-count">👁 {{ q.views }} times</span>
+      </div>
+    </div>
+  </div>
+</div>
+

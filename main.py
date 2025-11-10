@@ -6,21 +6,60 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.exceptions import HTTPException as StarletteHTTPException
-from app.routes.user import router as user_router
+from app.routes.chat import router as chat_router
 from app.initializer import AppInitializer
 
 # Configure logging
 logging.basicConfig(
-    level=logging.INFO,
+    level=logging.DEBUG,
     format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
 )
 logger = logging.getLogger(__name__)
 
+# Set specific log levels for different modules
+logging.getLogger('app.cache').setLevel(logging.DEBUG)
+logging.getLogger('app.config').setLevel(logging.DEBUG)
+
 app = FastAPI(
-    title="Knowledge Agent API",
-    description="User CRUD API with PostgreSQL database",
-    version="0.1.0"
+    title="Knowledge Agent",
+    description="Manage your knowledge base with docsets and do Q&A on your documents",
+    version="0.1.0",
+    servers=[
+        {
+            "url": "http://localhost:8000",
+            "description": "Development server"
+        }
+    ]
 )
+
+# Add OpenAPI security scheme for API Key authentication
+def get_openapi_schema():
+    """Generate OpenAPI schema with security definitions."""
+    from fastapi.openapi.utils import get_openapi
+
+    openapi_schema = get_openapi(
+        title="Knowledge Agent",
+        version="0.1.0",
+        description="Manage your knowledge with docsets and do Q&A with your documents",
+        routes=app.routes,
+    )
+
+    # Add security scheme definition
+    openapi_schema["components"]["securitySchemes"] = {
+        "ApiKeyAuth": {
+            "type": "apiKey",
+            "in": "header",
+            "name": "X-API-Key",
+            "description": "API Key for authentication. Pass your API key in the X-API-Key header."
+        }
+    }
+
+    # Apply security to all endpoints
+    openapi_schema["security"] = [{"ApiKeyAuth": []}]
+
+    return openapi_schema
+
+app.openapi = get_openapi_schema
 
 # Configure CORS
 app.add_middleware(
@@ -31,8 +70,8 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Include the user routes FIRST (before static files)
-app.include_router(user_router, prefix="/api")
+# Include the chat routes (before static files)
+app.include_router(chat_router, prefix="/api")
 
 # Configure static files for Angular UI
 ui_dist_path = os.path.join(os.path.dirname(__file__), "ui", "dist", "knowledge-agent-ui")

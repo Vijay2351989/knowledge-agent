@@ -19,7 +19,31 @@ services:
       timeout: 5s
       retries: 5
     networks:
-      - db-network
+      - knowledge-agent-network
+
+  # Infinispan Cache Server
+  infinispan:
+    image: infinispan/server:15.0
+    container_name: infinispan
+    environment:
+      JAVA_OPTS: "-Xms256m -Xmx512m -Dinfinispan.server.security.require_ssl=false"
+      USER: admin
+      PASS: admin
+    ports:
+      - "11222:11222"  # SinglePort mode (HotRod, REST, Memcached, Resp)
+    volumes:
+      - ./infinispan_data:/opt/infinispan/server/data
+      - ./infinispan-users.properties:/opt/infinispan/server/conf/users.properties:ro
+      - ./infinispan-roles.properties:/opt/infinispan/server/conf/groups.properties:ro
+    healthcheck:
+      test: ["CMD", "curl", "-f", "--digest", "-u", "admin:admin", "http://localhost:11222/rest/v2/cache-managers/default/health/status"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
+    networks:
+      - knowledge-agent-network
+    restart: on-failure
 
   app:
     build:
@@ -30,6 +54,7 @@ services:
       PYTHONUNBUFFERED: 1
       PYTHONDONTWRITEBYTECODE: 1
       API_KEY: sk_live_51234567890abcdefghijklmnopqrstuvwxyz
+      DOCKER_BUILDKIT: 1
     ports:
       - "8000:8000"
     depends_on:
@@ -40,13 +65,13 @@ services:
       - ./app:/app/app:ro
       - ./main.py:/app/main.py:ro
     networks:
-      - db-network
+      - knowledge-agent-network
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8000/docs"]
       interval: 30s
       timeout: 10s
       retries: 3
-      start_period: 10s
+      start_period: 30s
     restart: on-failure
 
 volumes:
@@ -54,6 +79,6 @@ volumes:
     driver: local
 
 networks:
-  db-network:
+  knowledge-agent-network:
     driver: bridge
 
