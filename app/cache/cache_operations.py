@@ -3,11 +3,14 @@ Cache Operations - Put and get operations for Infinispan cache.
 
 This module provides simple methods to put and get data from the cache.
 It automatically ensures the cache exists before performing operations.
+
+Values are automatically serialized to JSON and base64-encoded before storage.
 """
 
 import logging
 import requests
 import json
+import base64
 from typing import Any, Optional
 from requests.auth import HTTPDigestAuth
 from app.config.cache_config import CacheConfig
@@ -32,16 +35,133 @@ class CacheOperations:
         self.headers = {"Content-Type": "application/json"}
         self.cache_creator = CacheCreator(self.config)
 
+    def _encode_value(self, value: Any) -> str:
+        """
+        Encode a Python value to base64-encoded JSON string.
+
+        This is the FIRST step - encoding the actual value before wrapping in ProtoStream.
+
+        Args:
+            value: Python object to encode
+
+        Returns:
+            Base64-encoded JSON string
+        """
+        try:
+            # Convert to JSON
+            if isinstance(value, str):
+                json_str = value
+            else:
+                json_str = json.dumps(value)
+
+            # Encode to base64
+            encoded = base64.b64encode(json_str.encode('utf-8')).decode('utf-8')
+            return encoded
+
+        except Exception as e:
+            logger.error(f"Failed to encode value: {e}")
+            raise
+
+    def _decode_value(self, encoded_str: str) -> Any:
+        """
+        Decode a base64-encoded JSON string back to a Python value.
+
+        This is the LAST step - decoding the actual value after unwrapping from ProtoStream.
+
+        Args:
+            encoded_str: Base64-encoded JSON string
+
+        Returns:
+            Decoded Python object
+        """
+        try:
+            # Decode from base64
+            decoded_bytes = base64.b64decode(encoded_str.encode('utf-8'))
+            json_str = decoded_bytes.decode('utf-8')
+
+            # Parse JSON
+            try:
+                return json.loads(json_str)
+            except (json.JSONDecodeError, TypeError):
+                # If not valid JSON, return as string
+                return json_str
+
+        except Exception as e:
+            logger.error(f"Failed to decode value: {e}")
+            raise
+
+    def _serialize_value(self, value: Any) -> str:
+        """
+        Serialize a Python value to ProtoStream JSON format.
+
+        This is a TWO-STEP process:
+        1. Encode the value to base64-encoded JSON
+        2. Wrap the encoded value in the ProtoStream envelope
+
+        Args:
+            value: Python object to serialize
+
+        Returns:
+            JSON string in ProtoStream format with base64-encoded value
+        """
+        # Step 1: Encode the value to base64
+        encoded_value = self._encode_value(value)
+
+        # Step 2: Wrap in ProtoStream format with correct _type
+        # The _type must match the fully qualified Protobuf message name
+        # from our registered schema: package.MessageName = cache.CacheEntry
+        protostream_value = {
+            "_type": "cache.CacheEntry",
+            "value": encoded_value
+        }
+
+        return json.dumps(protostream_value)
+
+    def _deserialize_value(self, protostream_json: str) -> Any:
+        """
+        Deserialize a ProtoStream JSON string back to a Python value.
+
+        This is a TWO-STEP process (reverse of serialization):
+        1. Unwrap the ProtoStream envelope
+        2. Decode the base64-encoded value
+
+        Args:
+            protostream_json: JSON string in ProtoStream format
+
+        Returns:
+            Deserialized Python object
+        """
+        try:
+            # Step 1: Parse the ProtoStream envelope
+            protostream_obj = json.loads(protostream_json)
+
+            # Extract the value field
+            if isinstance(protostream_obj, dict) and "value" in protostream_obj:
+                encoded_value = protostream_obj["value"]
+
+                # Step 2: Decode the base64-encoded value
+                return self._decode_value(encoded_value)
+            else:
+                # If not in expected format, return as-is
+                logger.warning(f"Unexpected ProtoStream format: {protostream_json}")
+                return protostream_obj
+
+        except json.JSONDecodeError as e:
+            logger.error(f"Failed to deserialize value: {e}")
+            # Return raw string if deserialization fails
+            return protostream_json
+
     def put(self, cache_name: str, key: str, value: Any) -> bool:
         """
         Put a key-value pair into the cache.
 
         Automatically creates the cache if it doesn't exist.
+        The value is base64-encoded, then wrapped in ProtoStream.
 
         Args:
             cache_name: Name of the cache
             key: Cache key
-            value: Value to store (will be JSON serialized)
+            value: Value to store (any JSON-serializable Python object)
 
         Returns:
             True if operation was successful, False otherwise
@@ -52,22 +172,21 @@ class CacheOperations:
                 logger.error(f"Failed to ensure cache '{cache_name}' exists")
                 return False
 
-            # Serialize value to JSON
-            if isinstance(value, str):
-                json_value = value
-            else:
-                json_value = json.dumps(value)
+            # Serialize value to ProtoStream JSON format (with base64 encoding)
+            json_value = self._serialize_value(value)
 
             # Put value in cache
             url = f"{self.base_url}/caches/{cache_name}/{key}"
             logger.debug(f"Putting key '{key}' into cache '{cache_name}' with value: {json_value}")
 
-            # Use proper headers for octet-stream encoding
-            headers = {"Content-Type": "application/octet-stream"}
+            # Use JSON with ProtoStream encoding
+            # The cache is configured with application/x-protostream
+            # But we send JSON and Infinispan converts it automatically
+            headers = {"Content-Type": "application/json"}
 
             response = requests.put(
                 url,
-                data=json_value.encode('utf-8'),
+                data=json_value,
                 auth=self.auth,
                 headers=headers,
                 timeout=10
@@ -80,7 +199,7 @@ class CacheOperations:
             else:
                 logger.error(f"✗ Failed to put key '{key}': {response.status_code} - {response.text}")
                 logger.error(f"Request URL: {url}")
-                logger.error(f"Request Data: {json_value}")
+                logger.error(f"Request Data: {value}")
                 logger.error(f"Request Headers: {headers}")
                 return False
 
@@ -88,18 +207,23 @@ class CacheOperations:
             logger.error(f"✗ Error putting key '{key}' into cache: {e}")
             return False
 
-    def get(self, cache_name: str, key: str) -> Optional[Any]:
+    def get(self, cache_name: str, key: str, deserialize: bool = True) -> Optional[Any]:
         """
         Get a value from the cache by key.
 
         Does NOT create cache if it doesn't exist. Returns None if cache doesn't exist.
+        The value is automatically deserialized from ProtoStream format by default.
 
         Args:
             cache_name: Name of the cache
             key: Cache key
+            deserialize: If True (default), deserialize the value to Python object.
+                        If False, return raw ProtoStream JSON string.
 
         Returns:
-            Value from cache (as string), or None if key not found, cache doesn't exist, or error occurred
+            Deserialized Python object (if deserialize=True),
+            or raw JSON string (if deserialize=False),
+            or None if key not found, cache doesn't exist, or error occurred
         """
         try:
             # Check if cache exists (do NOT create it)
@@ -119,7 +243,14 @@ class CacheOperations:
 
             if response.status_code == 200:
                 logger.debug(f"✓ Successfully retrieved key '{key}' from cache '{cache_name}'")
-                return response.text
+
+                # Deserialize if requested
+                if deserialize:
+                    return self._deserialize_value(response.text)
+                else:
+                    # Return raw ProtoStream JSON
+                    return response.text
+
             elif response.status_code == 404:
                 logger.debug(f"Key '{key}' not found in cache '{cache_name}'")
                 return None

@@ -1,8 +1,8 @@
 {
   "host": "infinispan",
   "port": 11222,
-  "username": "admin",
-  "password": "admin",
+  "username": "developer",
+  "password": "Skjq6QCX",
   "protocol": "rest",
   "caches": {
     "default": {
@@ -11,7 +11,18 @@
       "ttl_hours": 2,
       "l1_size": "5MB",
       "l1_expiration_minutes": 30,
-      "description": "Default cache"
+      "description": "Default cache",
+      "persistence": {
+        "enabled": true,
+        "type": "file-store",
+        "path": "knowledge-agent-default-1",
+        "passivation": false,
+        "write_behind": {
+          "enabled": true,
+          "modification_queue_size": 2048,
+          "fail_silently": false
+        }
+      }
     }
   }
 }

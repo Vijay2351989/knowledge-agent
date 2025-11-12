@@ -121,48 +121,113 @@ class CacheCreator:
         cache_config = {
             "distributed-cache": {
                 "mode": "SYNC",
-                "owners": 2,
-                "segments": 256,
+                "owners": 1,
                 "statistics": True,
                 "l1-lifespan": l1_expiration_ms,
                 "l1-cleanup-interval": l1_expiration_ms,
+                "locking": {
+                    "isolation": "READ_COMMITTED",
+                    "acquire-timeout": 30000
+                },
+                "transaction": {
+                    "mode": "NONE",
+                    "auto-commit": True,
+                    "locking": "OPTIMISTIC"
+                },
                 "memory": {
                     "max-size": memory_size,
                     "when-full": "REMOVE",
-                    "storage": "OFF_HEAP"
+                    "storage": "HEAP"
                 },
                 "expiration": {
                     "lifespan": ttl_ms
                 },
                 "encoding": {
                     "key": {
-                        "media-type": "application/octet-stream"
+                        "media-type": "application/x-protostream"
                     },
                     "value": {
-                        "media-type": "application/octet-stream"
+                        "media-type": "application/x-protostream"
                     }
                 }
             }
         }
 
+        # Add persistence configuration if enabled
+        persistence_config = self._build_persistence_config(config)
+        if persistence_config:
+            cache_config["distributed-cache"]["persistence"] = persistence_config
+
         return cache_config
-    
+
+    def _build_persistence_config(self, config: Dict[str, Any]) -> Dict[str, Any]:
+        """
+        Build persistence configuration for file store.
+
+        Args:
+            config: Configuration dict with persistence settings
+
+        Returns:
+            Persistence configuration dict, or None if persistence is disabled
+        """
+        persistence_settings = config.get('persistence', {})
+
+        # Check if persistence is enabled
+        if not persistence_settings.get('enabled', False):
+            return None
+
+        # Get persistence type (currently only file-store supported)
+        store_type = persistence_settings.get('type', 'file-store')
+
+        if store_type != 'file-store':
+            logger.warning(f"Unsupported persistence type: {store_type}. Only 'file-store' is supported.")
+            return None
+
+        # Build file-store configuration with data and index paths
+        # Note: Paths must be relative to global persistent location (/opt/infinispan/server/data)
+        base_path = persistence_settings.get('path', 'caches')
+        file_store_config = {
+            "shared": persistence_settings.get('shared', False),
+            "data": {
+                "path": base_path + "/data"
+            },
+            "index": {
+                "path": base_path + "/index"
+            }
+        }
+
+        # Add write-behind configuration if enabled (INSIDE file-store for JSON format)
+        write_behind = persistence_settings.get('write_behind', {})
+        if write_behind.get('enabled', False):
+            file_store_config["write-behind"] = {
+                "modification-queue-size": write_behind.get('modification_queue_size', 2048),
+                "fail-silently": write_behind.get('fail_silently', False)
+            }
+
+        # Build the persistence configuration
+        persistence_config = {
+            "passivation": persistence_settings.get('passivation', False),
+            "file-store": file_store_config
+        }
+
+        return persistence_config
+
     def _get_l1_expiration_ms(self, config: Dict[str, Any]) -> int:
         """
         Get L1 expiration in milliseconds from config.
-        
+
         Supports both l1_expiration_minutes and l1_expiration_hours.
         """
         # Check for minutes first
         if 'l1_expiration_minutes' in config:
             minutes = config['l1_expiration_minutes']
             return minutes * 60 * 1000
-        
+
         # Check for hours
         if 'l1_expiration_hours' in config:
             hours = config['l1_expiration_hours']
             return hours * 60 * 60 * 1000
-        
+
         # Default: 30 minutes
         return 30 * 60 * 1000
     

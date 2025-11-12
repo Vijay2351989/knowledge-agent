@@ -7,6 +7,9 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from app.routes.chat import router as chat_router
+from app.routes.knowledge_update import router as knowledge_update_router
+from app.routes.category import router as category_router
+from app.routes.popular_question import router as popular_question_router
 from app.initializer import AppInitializer
 
 # Configure logging
@@ -19,6 +22,9 @@ logger = logging.getLogger(__name__)
 # Set specific log levels for different modules
 logging.getLogger('app.cache').setLevel(logging.DEBUG)
 logging.getLogger('app.config').setLevel(logging.DEBUG)
+
+# Suppress charset-normalizer encoding detection messages
+logging.getLogger('charset_normalizer').setLevel(logging.WARNING)
 
 app = FastAPI(
     title="Knowledge Agent",
@@ -72,6 +78,15 @@ app.add_middleware(
 
 # Include the chat routes (before static files)
 app.include_router(chat_router, prefix="/api")
+
+# Include the knowledge update routes
+app.include_router(knowledge_update_router, prefix="/api")
+
+# Include the category routes
+app.include_router(category_router, prefix="/api")
+
+# Include the popular questions routes
+app.include_router(popular_question_router, prefix="/api")
 
 # Configure static files for Angular UI
 ui_dist_path = os.path.join(os.path.dirname(__file__), "ui", "dist", "knowledge-agent-ui")

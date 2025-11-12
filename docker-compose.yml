@@ -18,32 +18,38 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
+    # Using bridge network (app uses host network to connect)
     networks:
       - knowledge-agent-network
 
-  # Infinispan Cache Server
-  infinispan:
-    image: infinispan/server:15.0
-    container_name: infinispan
-    environment:
-      JAVA_OPTS: "-Xms256m -Xmx512m -Dinfinispan.server.security.require_ssl=false"
-      USER: admin
-      PASS: admin
-    ports:
-      - "11222:11222"  # SinglePort mode (HotRod, REST, Memcached, Resp)
-    volumes:
-      - ./infinispan_data:/opt/infinispan/server/data
-      - ./infinispan-users.properties:/opt/infinispan/server/conf/users.properties:ro
-      - ./infinispan-roles.properties:/opt/infinispan/server/conf/groups.properties:ro
-    healthcheck:
-      test: ["CMD", "curl", "-f", "--digest", "-u", "admin:admin", "http://localhost:11222/rest/v2/cache-managers/default/health/status"]
-      interval: 15s
-      timeout: 10s
-      retries: 10
-      start_period: 30s
-    networks:
-      - knowledge-agent-network
-    restart: on-failure
+  # Infinispan Cache Server (DISABLED - Using external Infinispan server)
+  # Uncomment this section if you want to run a local Infinispan server
+  # infinispan:
+  #   image: infinispan/server:15.0
+  #   container_name: infinispan
+  #   user: "185"  # Infinispan runs as UID 185 inside the container
+  #   environment:
+  #     JAVA_OPTS: "-Xms256m -Xmx512m -Dinfinispan.server.security.require_ssl=false"
+  #     USER: admin
+  #     PASS: admin
+  #   ports:
+  #     - "11222:11222"  # SinglePort mode (HotRod, REST, Memcached, Resp)
+  #   volumes:
+  #     # Bind mount for persistent cache data (custom location on your Mac)
+  #     # Change ./infinispan_data to any path you want on your Mac
+  #     - ./infinispan_data:/opt/infinispan/server/data
+  #     # User authentication files
+  #     - ./infinispan-users.properties:/opt/infinispan/server/conf/users.properties:ro
+  #     - ./infinispan-roles.properties:/opt/infinispan/server/conf/groups.properties:ro
+  #   healthcheck:
+  #     test: ["CMD", "curl", "-f", "--digest", "-u", "admin:admin", "http://localhost:11222/rest/v2/cache-managers/default/health/status"]
+  #     interval: 15s
+  #     timeout: 10s
+  #     retries: 10
+  #     start_period: 30s
+  #   networks:
+  #     - knowledge-agent-network
+  #   restart: on-failure
 
   app:
     build:
@@ -55,15 +61,19 @@ services:
       PYTHONDONTWRITEBYTECODE: 1
       API_KEY: sk_live_51234567890abcdefghijklmnopqrstuvwxyz
       DOCKER_BUILDKIT: 1
+      CACHE_HOST: host.docker.internal
     ports:
       - "8000:8000"
     depends_on:
       postgres:
         condition: service_healthy
+      # Removed infinispan dependency - using external server
     volumes:
-      - ./db_config.json:/app/db_config.json:ro
+      - ./app/config/db_config.json:/app/app/config/db_config.json:ro
       - ./app:/app/app:ro
       - ./main.py:/app/main.py:ro
+      - ./app/config/cache_config.json:/app/app/config/cache_config.json:ro
+    # Using bridge network with host.docker.internal to access Mac's localhost
     networks:
       - knowledge-agent-network
     healthcheck:
@@ -77,6 +87,7 @@ services:
 volumes:
   postgres_data:
     driver: local
+  # infinispan_cache_data volume removed - now using bind mount instead
 
 networks:
   knowledge-agent-network:

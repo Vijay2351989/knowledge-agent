@@ -1,1 +1,13 @@
+"""Routes package for the Knowledge Agent application."""
 
+from app.routes.chat import router as chat_router
+from app.routes.knowledge_update import router as knowledge_update_router
+from app.routes.category import router as category_router
+from app.routes.popular_question import router as popular_question_router
+
+__all__ = [
+    'chat_router',
+    'knowledge_update_router',
+    'category_router',
+    'popular_question_router'
+]

@@ -29,24 +29,31 @@ class CacheConfig:
 
     @property
     def host(self) -> str:
-        return self.config.get('host', 'localhost')
+        """Get cache host from environment variable or config file."""
+        return os.getenv('CACHE_HOST', self.config.get('host', 'localhost'))
 
     @property
     def port(self) -> int:
+        """Get cache port from environment variable or config file."""
+        port = os.getenv('CACHE_PORT')
+        if port:
+            return int(port)
         return self.config.get('port', 11222)
 
     @property
     def username(self) -> str:
-        return self.config.get('username', 'admin')
+        """Get cache username from environment variable or config file."""
+        return os.getenv('CACHE_USERNAME', self.config.get('username', 'admin'))
 
     @property
     def password(self) -> str:
-        return self.config.get('password', '')
+        """Get cache password from environment variable or config file."""
+        return os.getenv('CACHE_PASSWORD', self.config.get('password', ''))
 
     @property
     def protocol(self) -> str:
         """Protocol to use: 'hotrod' or 'rest'"""
-        return self.config.get('protocol', 'hotrod')
+        return os.getenv('CACHE_PROTOCOL', self.config.get('protocol', 'hotrod'))
 
     @property
     def cache_name(self) -> str:

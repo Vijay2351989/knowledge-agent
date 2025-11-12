@@ -1,4 +1,4 @@
-import { Component, Output, EventEmitter, OnInit } from '@angular/core';
+import { Component, Output, EventEmitter, OnInit, ViewChild, ElementRef } from '@angular/core';
 import { ConversationService } from '../../services/conversation.service';
 import { KnowledgeUpdateService } from '../../services/knowledge-update.service';
 import { Conversation } from '../../models/conversation.model';
@@ -13,6 +13,7 @@ export class SidebarLeftComponent implements OnInit {
   @Output() startNewChat = new EventEmitter<void>();
   @Output() selectConversation = new EventEmitter<Conversation>();
   @Output() goToWelcome = new EventEmitter<void>();
+  @ViewChild('conversationsList') conversationsList!: ElementRef;
 
   selectedConversationId: string | null = null;
   conversations: Conversation[] = [];
@@ -104,6 +105,26 @@ export class SidebarLeftComponent implements OnInit {
 
     // Emit the selection event
     this.selectConversation.emit(conversation);
+
+    // Scroll to the top of the conversations list
+    this.scrollToTop();
+  }
+
+  /**
+   * Scroll the conversations list to the top
+   */
+  private scrollToTop(): void {
+    try {
+      if (this.conversationsList && this.conversationsList.nativeElement) {
+        const element = this.conversationsList.nativeElement;
+        // Use requestAnimationFrame for smoother scrolling
+        requestAnimationFrame(() => {
+          element.scrollTop = 0;
+        });
+      }
+    } catch (err) {
+      console.error('Error scrolling to top:', err);
+    }
   }
 }
 
