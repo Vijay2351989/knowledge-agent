@@ -75,7 +75,7 @@ class MessageHandler(MessagingHandler):
         consumer: Optional['QueueConsumer'] = None,
         ack_mode: str = 'client',
         delivery_attempts: Optional[Dict[str, int]] = None,
-        handler_timeout_seconds: int = 60
+        handler_timeout_seconds: int = None
     ):
         """
         Initialize message handler.
@@ -104,7 +104,7 @@ class MessageHandler(MessagingHandler):
         self.ack_mode = ack_mode
         self.message_count = 0
         self.running = True
-        self.handler_timeout_seconds = handler_timeout_seconds
+        self.handler_timeout_seconds = handler_timeout_seconds or 60  # Default fallback
 
         # Store connection reference for graceful shutdown
         self.connection = None
@@ -292,8 +292,8 @@ class MessageHandler(MessagingHandler):
                 exc_info=True
             )
 
-            # Track delivery attempts (client-side tracking because Artemis doesn't
-            # properly track delivery count with AMQP RELEASED disposition)
+            #Track delivery attempts (client-side tracking because Artemis doesn't
+            #properly track delivery count with AMQP RELEASED disposition)
             self.delivery_attempts[msg_id] = self.delivery_attempts.get(msg_id, 0) + 1
             attempt_count = self.delivery_attempts[msg_id]
 
@@ -406,8 +406,7 @@ class QueueConsumer:
         queue_name: str,
         handler: Optional[Callable] = None,
         retry_delay: int = 10,
-        max_retry_delay: int = 60,
-        handler_timeout_seconds: int = 15
+        max_retry_delay: int = 60
     ):
         """
         Initialize queue consumer.
@@ -418,16 +417,12 @@ class QueueConsumer:
             handler: Optional custom message handler (receives Message object)
             retry_delay: Initial retry delay in seconds (for reconnection)
             max_retry_delay: Maximum retry delay in seconds (for reconnection)
-            handler_timeout_seconds: Maximum time (in seconds) allowed for handler execution
-                                    If handler exceeds this time, it will be interrupted and
-                                    the message will be retried (default: 15 seconds)
         """
         self.config = config
         self.queue_name = queue_name
         self.handler = handler
         self.retry_delay = retry_delay
         self.max_retry_delay = max_retry_delay
-        self.handler_timeout_seconds = handler_timeout_seconds
         self.running = False
         self.shutdown_event = threading.Event()
         self.queue_creator = None
@@ -522,6 +517,9 @@ class QueueConsumer:
 
                 delivery_attempts = self.current_handler.delivery_attempts if self.current_handler else {}
 
+                # Get handler timeout from queue config
+                handler_timeout_seconds = self.config.get_queue_handler_timeout(self.queue_name)
+
                 # Create handler and container
                 self.current_handler = MessageHandler(
                     url=self.connection_url,
@@ -530,7 +528,7 @@ class QueueConsumer:
                     consumer=self,
                     ack_mode=self.ack_mode,
                     delivery_attempts=delivery_attempts,
-                    handler_timeout_seconds=self.handler_timeout_seconds
+                    handler_timeout_seconds=handler_timeout_seconds
                 )
 
                 # Run container (blocks until connection closes)
