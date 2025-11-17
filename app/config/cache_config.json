@@ -1,8 +1,8 @@
 {
   "host": "infinispan",
   "port": 11222,
-  "username": "developer",
-  "password": "Skjq6QCX",
+  "username": "admin",
+  "password": "admin",
   "protocol": "rest",
   "caches": {
     "default": {
@@ -24,6 +24,7 @@
         }
       }
     }
+
   }
 }
 

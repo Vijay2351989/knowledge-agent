@@ -1,0 +1,35 @@
+{
+  "host": "artemis",
+  "port": 5672,
+  "username": "admin",
+  "password": "admin",
+  "protocol": "amqp",
+  "heartbeat": {
+    "send": 10000,
+    "receive": 10000
+  },
+  "reconnect": {
+    "enabled": true,
+    "max_attempts": 5,
+    "delay": 5
+  },
+  "queues": {
+    "default": {
+      "name": "knowledge-agent.default",
+      "durable": true,
+      "auto_delete": false,
+      "routing_type": "ANYCAST",
+      "ack_mode": "client",
+      "description": "Default queue for general tasks"
+    },
+    "chat": {
+      "name": "knowledge-agent.chat",
+      "durable": true,
+      "auto_delete": false,
+      "routing_type": "ANYCAST",
+      "ack_mode": "client",
+      "description": "Queue for chat messages"
+    }
+  }
+}
+

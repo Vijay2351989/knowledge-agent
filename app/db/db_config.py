@@ -4,8 +4,11 @@ from typing import Dict, Any
 
 
 class DatabaseConfig:
-    """Load database configuration from db_config.json file."""
-    
+    """Load database configuration from db_config.json file.
+
+    Note: The JSON config file remains in app/config/ directory.
+    """
+
     def __init__(self, config_file: str = "app/config/db_config.json"):
         self.config_file = config_file
         self.config = self._load_config()

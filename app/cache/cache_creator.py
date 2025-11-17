@@ -7,9 +7,10 @@ with proper settings for memory size, TTL, L1 size, and L1 expiration.
 
 import logging
 import requests
+import time
 from typing import Dict, Any
 from requests.auth import HTTPDigestAuth
-from app.config.cache_config import CacheConfig
+from app.cache.cache_config import CacheConfig
 
 logger = logging.getLogger(__name__)
 
@@ -17,23 +18,103 @@ logger = logging.getLogger(__name__)
 class CacheCreator:
     """Creates and manages Infinispan caches from configuration."""
 
-    def __init__(self, config: CacheConfig = None):
+    def __init__(
+        self,
+        config: CacheConfig = None,
+        max_retries: int = 3,
+        initial_retry_delay: float = 1.0,
+        retry_backoff_multiplier: float = 5.0,
+        max_retry_delay: float = 30.0
+    ):
         """
         Initialize cache creator.
 
         Args:
             config: CacheConfig instance (optional, will load default if not provided)
+            max_retries: Maximum number of retry attempts (default: 3)
+            initial_retry_delay: Initial delay between retries in seconds (default: 1.0)
+            retry_backoff_multiplier: Multiplier for exponential backoff (default: 2.0)
+            max_retry_delay: Maximum delay between retries in seconds (default: 30.0)
         """
         self.config = config or CacheConfig()
         self.base_url = self.config.get_rest_url()
         self.auth = HTTPDigestAuth(self.config.username, self.config.password)
         self.headers = {"Content-Type": "application/json"}
+
+        # Store retry settings
+        self.max_retries = max_retries
+        self.initial_retry_delay = initial_retry_delay
+        self.retry_backoff_multiplier = retry_backoff_multiplier
+        self.max_retry_delay = max_retry_delay
     
+    def _cache_exists_with_retry(self, url: str) -> requests.Response:
+        """Internal method to check cache existence with retry logic."""
+        delay = self.initial_retry_delay
+        last_exception = None
+
+        for attempt in range(self.max_retries + 1):
+            try:
+                return requests.get(url, auth=self.auth, timeout=10)
+            except (requests.exceptions.ConnectionError,
+                    requests.exceptions.Timeout,
+                    requests.exceptions.RequestException) as e:
+                last_exception = e
+
+                if attempt < self.max_retries:
+                    logger.warning(
+                        f"Attempt {attempt + 1}/{self.max_retries + 1} failed for cache_exists {url}: {e}. "
+                        f"Retrying in {delay:.2f}s..."
+                    )
+                    time.sleep(delay)
+                    delay = min(delay * self.retry_backoff_multiplier, self.max_retry_delay)
+                else:
+                    logger.error(
+                        f"All {self.max_retries + 1} attempts failed for cache_exists {url}: {e}"
+                    )
+
+        raise last_exception
+
+    def _create_cache_with_retry(self, url: str, infinispan_config: dict) -> requests.Response:
+        """Internal method to create cache with retry logic."""
+        delay = self.initial_retry_delay
+        last_exception = None
+
+        for attempt in range(self.max_retries + 1):
+            try:
+                return requests.post(
+                    url,
+                    json=infinispan_config,
+                    auth=self.auth,
+                    headers=self.headers,
+                    timeout=30
+                )
+            except (requests.exceptions.ConnectionError,
+                    requests.exceptions.Timeout,
+                    requests.exceptions.RequestException) as e:
+                last_exception = e
+
+                if attempt < self.max_retries:
+                    logger.warning(
+                        f"Attempt {attempt + 1}/{self.max_retries + 1} failed for create_cache {url}: {e}. "
+                        f"Retrying in {delay:.2f}s..."
+                    )
+                    time.sleep(delay)
+                    delay = min(delay * self.retry_backoff_multiplier, self.max_retry_delay)
+                else:
+                    logger.error(
+                        f"All {self.max_retries + 1} attempts failed for create_cache {url}: {e}"
+                    )
+
+        raise last_exception
+
     def cache_exists(self, cache_name: str) -> bool:
-        """Check if a cache exists."""
+        """
+        Check if a cache exists.
+        Retries with exponential backoff on connection errors.
+        """
         try:
             url = f"{self.base_url}/caches/{cache_name}"
-            response = requests.get(url, auth=self.auth, timeout=10)
+            response = self._cache_exists_with_retry(url)
             exists = response.status_code == 200
             logger.debug(f"Cache '{cache_name}' exists: {exists} (status: {response.status_code})")
             return exists
@@ -45,57 +126,67 @@ class CacheCreator:
         """
         Create a distributed cache by cache name.
 
-        Reads configuration from cache_config.json, checks if cache is enabled,
-        and creates the cache with proper settings.
+        Reads configuration from cache_config.json and creates the cache with proper settings.
+
+        Note: This method assumes the cache is enabled. The caller should check if the cache
+        is enabled before calling this method.
 
         Args:
             cache_name: Name of the cache to create
 
         Returns:
-            True if cache was created successfully, False otherwise
+            True if cache was created successfully or already exists
+
+        Raises:
+            ValueError: If cache is not configured
+            ConnectionError: If cannot connect to Infinispan server
+            Exception: If cache creation fails
         """
+        # Check if cache is configured
+        cache_config = self.config.get_cache_config(cache_name)
+        if not cache_config:
+            raise ValueError(f"Cache '{cache_name}' not found in configuration")
+
+        # Note: We don't check if cache is enabled here - that's the caller's responsibility
+        # The initializer filters out disabled caches before calling this method
+
+        # Check if cache already exists
+        if self.cache_exists(cache_name):
+            logger.info(f"Cache '{cache_name}' already exists")
+            return True
+
+        # Build cache configuration
+        infinispan_config = self._build_cache_config(cache_config)
+
+        # Create cache
+        url = f"{self.base_url}/caches/{cache_name}"
+        logger.debug(f"Creating cache '{cache_name}' at {url}...")
+
         try:
-            # Check if cache is configured
-            cache_config = self.config.get_cache_config(cache_name)
-            if not cache_config:
-                logger.error(f"Cache '{cache_name}' not found in configuration")
-                return False
+            response = self._create_cache_with_retry(url, infinispan_config)
+        except requests.exceptions.ConnectionError as e:
+            # Cannot connect to server - raise ConnectionError
+            raise ConnectionError(
+                f"Cannot connect to Infinispan server at {self.config.host}:{self.config.port}: {e}"
+            ) from e
+        except requests.exceptions.Timeout as e:
+            # Connection timeout - raise ConnectionError
+            raise ConnectionError(
+                f"Connection timeout to Infinispan server at {self.config.host}:{self.config.port}"
+            ) from e
+        except requests.exceptions.RequestException as e:
+            # Other request errors - raise as generic Exception
+            raise Exception(f"Request failed while creating cache '{cache_name}': {e}") from e
 
-            # Check if cache is enabled
-            if not cache_config.get('enabled', False):
-                logger.info(f"Cache '{cache_name}' is disabled in configuration, skipping creation")
-                return False
-
-            # Check if cache already exists
-            if self.cache_exists(cache_name):
-                logger.info(f"Cache '{cache_name}' already exists, skipping creation")
-                return True
-
-            # Build cache configuration
-            infinispan_config = self._build_cache_config(cache_config)
-
-            # Create cache
-            url = f"{self.base_url}/caches/{cache_name}"
-            logger.info(f"Creating cache '{cache_name}'...")
-
-            response = requests.post(
-                url,
-                json=infinispan_config,
-                auth=self.auth,
-                headers=self.headers,
-                timeout=30
+        # Check response status
+        if response.status_code in [200, 201]:
+            logger.debug(f"Cache '{cache_name}' created successfully")
+            return True
+        else:
+            raise Exception(
+                f"Failed to create cache '{cache_name}': "
+                f"HTTP {response.status_code} - {response.text}"
             )
-
-            if response.status_code in [200, 201]:
-                logger.info(f"✓ Cache '{cache_name}' created successfully")
-                return True
-            else:
-                logger.error(f"✗ Failed to create cache '{cache_name}': {response.status_code} - {response.text}")
-                return False
-
-        except Exception as e:
-            logger.error(f"✗ Error creating cache '{cache_name}': {e}")
-            return False
     
     def _build_cache_config(self, config: Dict[str, Any]) -> Dict[str, Any]:
         """

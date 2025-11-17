@@ -7,7 +7,9 @@ requires-python = ">=3.12"
 dependencies = [
     "fastapi>=0.121.0",
     "psycopg2-binary>=2.9.11",
+    "python-qpid-proton>=0.40.0",
     "requests>=2.32.5",
     "sqlalchemy>=2.0.44",
+    "stomp.py>=8.1.0",
     "uvicorn>=0.38.0",
 ]

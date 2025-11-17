@@ -4,7 +4,7 @@ from typing import List, Optional, Dict, Any
 from datetime import datetime
 import logging
 
-from app.config.db_config import DatabaseConfig
+from app.db.db_config import DatabaseConfig
 
 logger = logging.getLogger(__name__)
 

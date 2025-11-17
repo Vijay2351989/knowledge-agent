@@ -9,4 +9,7 @@ wheels/
 # Virtual environments
 .venv
 
+# Data directories (persistent storage)
 infinispan_data/*
+artemis_data/*
+.DS_Store

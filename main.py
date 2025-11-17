@@ -1,16 +1,16 @@
 import logging
 import os
-from fastapi import FastAPI, HTTPException
-from fastapi.staticfiles import StaticFiles
+from fastapi import FastAPI
 from fastapi.responses import FileResponse, JSONResponse
-from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from app.routes.chat import router as chat_router
 from app.routes.knowledge_update import router as knowledge_update_router
 from app.routes.category import router as category_router
 from app.routes.popular_question import router as popular_question_router
-from app.initializer import AppInitializer
+from app.routes.cache import router as cache_router
+from app.routes.queue import router as queue_router
+from app.initializers.app_initializer import AppInitializer
 
 # Configure logging
 logging.basicConfig(
@@ -25,6 +25,12 @@ logging.getLogger('app.config').setLevel(logging.DEBUG)
 
 # Suppress charset-normalizer encoding detection messages
 logging.getLogger('charset_normalizer').setLevel(logging.WARNING)
+
+# Suppress verbose Proton (AMQP library) logs
+# Set to WARNING to only show warnings and errors, not debug/info messages
+logging.getLogger('proton').setLevel(logging.WARNING)
+logging.getLogger('proton.reactor').setLevel(logging.WARNING)
+logging.getLogger('proton.handlers').setLevel(logging.WARNING)
 
 app = FastAPI(
     title="Knowledge Agent",
@@ -87,6 +93,12 @@ app.include_router(category_router, prefix="/api")
 
 # Include the popular questions routes
 app.include_router(popular_question_router, prefix="/api")
+
+# Include the cache routes
+app.include_router(cache_router, prefix="/api")
+
+# Include the queue routes
+app.include_router(queue_router, prefix="/api")
 
 # Configure static files for Angular UI
 ui_dist_path = os.path.join(os.path.dirname(__file__), "ui", "dist", "knowledge-agent-ui")

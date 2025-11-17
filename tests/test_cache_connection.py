@@ -2,8 +2,8 @@
 
 import pytest
 import logging
-from app.config.cache_config import CacheConfig
-from app.cache.initializer import CacheInitializer
+from app.cache.cache_config import CacheConfig
+from app.initializers.cache_initializer import CacheInitializer
 
 logger = logging.getLogger(__name__)
 

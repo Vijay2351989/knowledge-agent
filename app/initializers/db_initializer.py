@@ -1,6 +1,6 @@
 import psycopg2
 from psycopg2 import sql
-from app.config.db_config import DatabaseConfig
+from app.db.db_config import DatabaseConfig
 import logging
 
 logger = logging.getLogger(__name__)

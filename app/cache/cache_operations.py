@@ -11,9 +11,10 @@ import logging
 import requests
 import json
 import base64
+import time
 from typing import Any, Optional
 from requests.auth import HTTPDigestAuth
-from app.config.cache_config import CacheConfig
+from app.cache.cache_config import CacheConfig
 from app.cache.cache_creator import CacheCreator
 
 logger = logging.getLogger(__name__)
@@ -22,18 +23,41 @@ logger = logging.getLogger(__name__)
 class CacheOperations:
     """Perform put and get operations on Infinispan cache."""
 
-    def __init__(self, config: CacheConfig = None):
+    def __init__(
+        self,
+        config: CacheConfig = None,
+        max_retries: int = 3,
+        initial_retry_delay: float = 1.0,
+        retry_backoff_multiplier: float = 5.0,
+        max_retry_delay: float = 30.0
+    ):
         """
         Initialize cache operations.
 
         Args:
             config: CacheConfig instance (optional, will load default if not provided)
+            max_retries: Maximum number of retry attempts (default: 3)
+            initial_retry_delay: Initial delay between retries in seconds (default: 1.0)
+            retry_backoff_multiplier: Multiplier for exponential backoff (default: 2.0)
+            max_retry_delay: Maximum delay between retries in seconds (default: 30.0)
         """
         self.config = config or CacheConfig()
         self.base_url = self.config.get_rest_url()
         self.auth = HTTPDigestAuth(self.config.username, self.config.password)
         self.headers = {"Content-Type": "application/json"}
-        self.cache_creator = CacheCreator(self.config)
+        self.cache_creator = CacheCreator(
+            self.config,
+            max_retries=max_retries,
+            initial_retry_delay=initial_retry_delay,
+            retry_backoff_multiplier=retry_backoff_multiplier,
+            max_retry_delay=max_retry_delay
+        )
+
+        # Store retry settings
+        self.max_retries = max_retries
+        self.initial_retry_delay = initial_retry_delay
+        self.retry_backoff_multiplier = retry_backoff_multiplier
+        self.max_retry_delay = max_retry_delay
 
     def _encode_value(self, value: Any) -> str:
         """
@@ -151,12 +175,46 @@ class CacheOperations:
             # Return raw string if deserialization fails
             return protostream_json
 
+    def _put_with_retry(self, url: str, json_value: str, headers: dict) -> requests.Response:
+        """Internal method to put value with retry logic."""
+        delay = self.initial_retry_delay
+        last_exception = None
+
+        for attempt in range(self.max_retries + 1):
+            try:
+                return requests.put(
+                    url,
+                    data=json_value,
+                    auth=self.auth,
+                    headers=headers,
+                    timeout=10
+                )
+            except (requests.exceptions.ConnectionError,
+                    requests.exceptions.Timeout,
+                    requests.exceptions.RequestException) as e:
+                last_exception = e
+
+                if attempt < self.max_retries:
+                    logger.warning(
+                        f"Attempt {attempt + 1}/{self.max_retries + 1} failed for PUT {url}: {e}. "
+                        f"Retrying in {delay:.2f}s..."
+                    )
+                    time.sleep(delay)
+                    delay = min(delay * self.retry_backoff_multiplier, self.max_retry_delay)
+                else:
+                    logger.error(
+                        f"All {self.max_retries + 1} attempts failed for PUT {url}: {e}"
+                    )
+
+        raise last_exception
+
     def put(self, cache_name: str, key: str, value: Any) -> bool:
         """
         Put a key-value pair into the cache.
 
         Automatically creates the cache if it doesn't exist.
         The value is base64-encoded, then wrapped in ProtoStream.
+        Retries with exponential backoff on connection errors.
 
         Args:
             cache_name: Name of the cache
@@ -184,13 +242,7 @@ class CacheOperations:
             # But we send JSON and Infinispan converts it automatically
             headers = {"Content-Type": "application/json"}
 
-            response = requests.put(
-                url,
-                data=json_value,
-                auth=self.auth,
-                headers=headers,
-                timeout=10
-            )
+            response = self._put_with_retry(url, json_value, headers)
 
             if response.status_code in [200, 201, 204]:
                 logger.info(f"✓ Successfully put key '{key}' into cache '{cache_name}'")
@@ -207,12 +259,44 @@ class CacheOperations:
             logger.error(f"✗ Error putting key '{key}' into cache: {e}")
             return False
 
+    def _get_with_retry(self, url: str) -> requests.Response:
+        """Internal method to get value with retry logic."""
+        delay = self.initial_retry_delay
+        last_exception = None
+
+        for attempt in range(self.max_retries + 1):
+            try:
+                return requests.get(
+                    url,
+                    auth=self.auth,
+                    timeout=10
+                )
+            except (requests.exceptions.ConnectionError,
+                    requests.exceptions.Timeout,
+                    requests.exceptions.RequestException) as e:
+                last_exception = e
+
+                if attempt < self.max_retries:
+                    logger.warning(
+                        f"Attempt {attempt + 1}/{self.max_retries + 1} failed for GET {url}: {e}. "
+                        f"Retrying in {delay:.2f}s..."
+                    )
+                    time.sleep(delay)
+                    delay = min(delay * self.retry_backoff_multiplier, self.max_retry_delay)
+                else:
+                    logger.error(
+                        f"All {self.max_retries + 1} attempts failed for GET {url}: {e}"
+                    )
+
+        raise last_exception
+
     def get(self, cache_name: str, key: str, deserialize: bool = True) -> Optional[Any]:
         """
         Get a value from the cache by key.
 
         Does NOT create cache if it doesn't exist. Returns None if cache doesn't exist.
         The value is automatically deserialized from ProtoStream format by default.
+        Retries with exponential backoff on connection errors.
 
         Args:
             cache_name: Name of the cache
@@ -235,11 +319,7 @@ class CacheOperations:
             url = f"{self.base_url}/caches/{cache_name}/{key}"
             logger.debug(f"Getting key '{key}' from cache '{cache_name}'")
 
-            response = requests.get(
-                url,
-                auth=self.auth,
-                timeout=10
-            )
+            response = self._get_with_retry(url)
 
             if response.status_code == 200:
                 logger.debug(f"✓ Successfully retrieved key '{key}' from cache '{cache_name}'")
@@ -262,11 +342,43 @@ class CacheOperations:
             logger.error(f"✗ Error getting key '{key}' from cache: {e}")
             return None
 
+    def _delete_with_retry(self, url: str) -> requests.Response:
+        """Internal method to delete value with retry logic."""
+        delay = self.initial_retry_delay
+        last_exception = None
+
+        for attempt in range(self.max_retries + 1):
+            try:
+                return requests.delete(
+                    url,
+                    auth=self.auth,
+                    timeout=10
+                )
+            except (requests.exceptions.ConnectionError,
+                    requests.exceptions.Timeout,
+                    requests.exceptions.RequestException) as e:
+                last_exception = e
+
+                if attempt < self.max_retries:
+                    logger.warning(
+                        f"Attempt {attempt + 1}/{self.max_retries + 1} failed for DELETE {url}: {e}. "
+                        f"Retrying in {delay:.2f}s..."
+                    )
+                    time.sleep(delay)
+                    delay = min(delay * self.retry_backoff_multiplier, self.max_retry_delay)
+                else:
+                    logger.error(
+                        f"All {self.max_retries + 1} attempts failed for DELETE {url}: {e}"
+                    )
+
+        raise last_exception
+
     def delete(self, cache_name: str, key: str) -> bool:
         """
         Delete a key from the cache.
 
         Does NOT create cache if it doesn't exist. Returns False if cache doesn't exist.
+        Retries with exponential backoff on connection errors.
 
         Args:
             cache_name: Name of the cache
@@ -285,11 +397,7 @@ class CacheOperations:
             url = f"{self.base_url}/caches/{cache_name}/{key}"
             logger.debug(f"Deleting key '{key}' from cache '{cache_name}'")
 
-            response = requests.delete(
-                url,
-                auth=self.auth,
-                timeout=10
-            )
+            response = self._delete_with_retry(url)
 
             if response.status_code in [200, 204]:
                 logger.debug(f"✓ Successfully deleted key '{key}' from cache '{cache_name}'")

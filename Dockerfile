@@ -18,9 +18,13 @@ FROM python:3.12-slim AS python-builder
 WORKDIR /app
 
 # Install build dependencies
+# Added cmake, swig, and libssl-dev for python-qpid-proton
 RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential \
     libpq-dev \
+    cmake \
+    swig \
+    libssl-dev \
     && rm -rf /var/lib/apt/lists/*
 
 # Copy requirements and install dependencies
@@ -33,8 +37,11 @@ FROM python:3.12-slim
 WORKDIR /app
 
 # Install runtime dependencies only
+# Added libssl3 for python-qpid-proton runtime
 RUN apt-get update && apt-get install -y --no-install-recommends \
     libpq5 \
+    libssl3 \
+    curl \
     && rm -rf /var/lib/apt/lists/*
 
 # Copy Python dependencies from builder
