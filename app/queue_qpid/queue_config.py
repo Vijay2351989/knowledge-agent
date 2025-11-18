@@ -144,3 +144,17 @@ class QueueConfig:
         """Get configuration for all queues."""
         return self.config.get('queues', {})
 
+    def get_queue_handler_timeout(self, queue_name: str) -> int:
+        """Get handler timeout for a specific queue."""
+        queue_config = self.get_queue_config(queue_name)
+        if queue_config is None:
+            return 60  # Default timeout
+        return queue_config.get('handler_timeout_seconds', 60)
+
+    def get_queue_message_ttl(self, queue_name: str) -> int:
+        """Get message TTL in seconds for a specific queue."""
+        queue_config = self.get_queue_config(queue_name)
+        if queue_config is None:
+            return -1  # Default: 1 hour
+        return queue_config.get('message_ttl_seconds', -1)
+

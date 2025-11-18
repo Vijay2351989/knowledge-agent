@@ -114,8 +114,11 @@ class MessageHandler(MessagingHandler):
         self.max_delivery_attempts = 10  # Should match broker config
 
         # Thread pool executor for running handlers with timeout
-        # Using single worker to maintain message order
-        self.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix=f"Handler-{address}")
+        # Increased workers for concurrent message processing
+        self.executor = ThreadPoolExecutor(
+            max_workers=10, 
+            thread_name_prefix=f"Handler-{address}"
+        )
 
     def on_start(self, event):
         """Called when the container starts."""
@@ -166,40 +169,53 @@ class MessageHandler(MessagingHandler):
             self._handle_auto_ack(event, message)
 
     def _handle_auto_ack(self, event, message: Message):
-        """Handle message with auto-acknowledgment (at-most-once)."""
+        """Handle message with auto-acknowledgment (at-most-once) - non-blocking."""
+        # Wrap Proton Message in QueueMessage to abstract library dependency
+        queue_message = QueueMessage(message)
+
+        logger.info(f"[{self.address}] Processing message. Body: {queue_message.body}")
+
+        # Submit handler to executor WITHOUT blocking
+        future = self.executor.submit(
+            self._process_message_auto_async,
+            queue_message
+        )
+        
+        # Don't wait for result - let it process asynchronously
+        logger.info(f"[{self.address}] Message submitted for async processing (auto-ack)")
+
+    def _process_message_auto_async(self, queue_message):
+        """Process message asynchronously for auto-ack mode."""
         try:
-            # Wrap Proton Message in QueueMessage to abstract library dependency
-            queue_message = QueueMessage(message)
-
-            # Process the message with timeout using thread pool executor
-            logger.info(f"[{self.address}] Processing message. Body: {queue_message.body}")
-
-            # Submit handler to executor and wait with timeout
-            future = self.executor.submit(
-                self.handler if self.handler else self.default_handler,
-                queue_message
-            )
-
-            # Wait for completion with timeout
-            future.result(timeout=self.handler_timeout_seconds)
-
-            # Message is automatically acknowledged
-            logger.info(
-                f"[{self.address}] ✅ Message processed successfully (auto-ack). "
-                f"Body: {queue_message.body}"
-            )
-
-        except FutureTimeoutError:
-            logger.error(
-                f"[{self.address}] ⏱️ Handler timeout: Handler execution exceeded {self.handler_timeout_seconds} seconds. "
-                f"Body: {queue_message.body}",
-                exc_info=True
-            )
-            logger.warning(
-                f"[{self.address}] Message lost (auto-ack mode doesn't support retry). "
-                f"Body: {queue_message.body}"
-            )
-
+            # Process the message with timeout
+            handler_func = self.handler if self.handler else self.default_handler
+            
+            # Create a separate future for timeout handling
+            handler_future = self.executor.submit(handler_func, queue_message)
+            
+            try:
+                # Wait for completion with timeout
+                handler_future.result(timeout=self.handler_timeout_seconds)
+                
+                # Message is automatically acknowledged by proton
+                logger.info(
+                    f"[{self.address}] ✅ Message processed successfully (auto-ack). "
+                    f"Body: {queue_message.body}"
+                )
+                
+            except FutureTimeoutError:
+                # Cancel the running handler
+                handler_future.cancel()
+                logger.error(
+                    f"[{self.address}] ⏱️ Handler timeout: Handler execution exceeded {self.handler_timeout_seconds} seconds. "
+                    f"Body: {queue_message.body}",
+                    exc_info=True
+                )
+                logger.warning(
+                    f"[{self.address}] Message lost (auto-ack mode doesn't support retry). "
+                    f"Body: {queue_message.body}"
+                )
+                
         except Exception as e:
             logger.error(
                 f"[{self.address}] ❌ Error processing message: {e}. "
@@ -212,116 +228,100 @@ class MessageHandler(MessagingHandler):
             )
 
     def _handle_client_ack(self, event, message: Message):
-        """Handle message with manual acknowledgment (at-least-once)."""
-
+        """Handle message with manual acknowledgment (at-least-once) - non-blocking."""
+        
         # Wrap Proton Message in QueueMessage to abstract library dependency
         queue_message = QueueMessage(message)
-
+        
         # Get message ID for tracking delivery attempts
-        msg_id = queue_message.id or str(queue_message.body)[:50]  # Use body prefix if no ID
+        msg_id = queue_message.id
+        if not msg_id:
+            import hashlib
+            msg_id = hashlib.md5(str(queue_message.body).encode()).hexdigest()[:16]
 
+        logger.info(f"[{self.address}] Processing message. Body: {queue_message.body}")
+
+        # Submit handler to executor WITHOUT blocking
+        future = self.executor.submit(
+            self._process_message_async,
+            queue_message,
+            msg_id,
+            event.delivery,
+            event.connection
+        )
+        
+        # Don't wait for result - let it process asynchronously
+        logger.info(f"[{self.address}] Message submitted for async processing: {msg_id}")
+
+    def _process_message_async(self, queue_message, msg_id, delivery, connection):
+        """Process message asynchronously and handle acknowledgment."""
         try:
-            # Process the message with timeout using thread pool executor
-            logger.info(f"[{self.address}] Processing message. Body: {queue_message.body}")
-
-            # Submit handler to executor and wait with timeout
-            future = self.executor.submit(
-                self.handler if self.handler else self.default_handler,
-                queue_message
-            )
-
-            # Wait for completion with timeout
-            future.result(timeout=self.handler_timeout_seconds)
-
-            # Success - accept the delivery (message removed from queue)
-            event.delivery.update(event.delivery.ACCEPTED)
-            event.delivery.settle()
-
-            # Clear delivery attempts for this message
-            if msg_id in self.delivery_attempts:
-                del self.delivery_attempts[msg_id]
-
-            logger.info(
-                f"[{self.address}] ✅ Message processed successfully - delivery accepted. "
-                f"Body: {queue_message.body}"
-            )
-
-        except FutureTimeoutError:
-            # Handler exceeded timeout - treat as failure and retry
-            logger.error(
-                f"[{self.address}] ⏱️ Handler timeout: Handler execution exceeded {self.handler_timeout_seconds} seconds. "
-                f"Body: {queue_message.body}",
-                exc_info=True
-            )
-
-            # Track delivery attempts (client-side tracking because Artemis doesn't
-            # properly track delivery count with AMQP RELEASED disposition)
-            self.delivery_attempts[msg_id] = self.delivery_attempts.get(msg_id, 0) + 1
-            attempt_count = self.delivery_attempts[msg_id]
-
-            logger.info(
-                f"[{self.address}] Delivery attempt {attempt_count}/{self.max_delivery_attempts} "
-                f"for message {msg_id} (timeout). Body: {queue_message.body}"
-            )
-
-            if attempt_count >= self.max_delivery_attempts:
-                # Max attempts reached - reject to send to DLQ
-                logger.warning(
-                    f"[{self.address}] Max delivery attempts ({self.max_delivery_attempts}) reached - "
-                    f"rejecting message to send to DLQ. Body: {queue_message.body}"
-                )
-                event.delivery.update(event.delivery.REJECTED)
-                event.delivery.settle()
-
-                # Clear tracking for this message
-                del self.delivery_attempts[msg_id]
-            else:
-                # Release immediately - let broker handle redelivery
-                # Note: Artemis will redeliver immediately (no delay) for AMQP RELEASED
+            # Process the message with timeout
+            handler_func = self.handler if self.handler else self.default_handler
+            
+            # Create a separate future for timeout handling
+            handler_future = self.executor.submit(handler_func, queue_message)
+            
+            try:
+                # Wait for completion with timeout
+                handler_future.result(timeout=self.handler_timeout_seconds)
+                
+                # Success - accept the delivery
+                delivery.update(delivery.ACCEPTED)
+                delivery.settle()
+                
+                # Clear delivery attempts for this message
+                if msg_id in self.delivery_attempts:
+                    del self.delivery_attempts[msg_id]
+                
                 logger.info(
-                    f"[{self.address}] Releasing message for immediate redelivery "
-                    f"(attempt {attempt_count}/{self.max_delivery_attempts}). Body: {queue_message.body}"
+                    f"[{self.address}] ✅ Message processed successfully - delivery accepted. "
+                    f"Body: {queue_message.body}"
                 )
-                event.delivery.update(event.delivery.RELEASED)
-                event.delivery.settle()
-
+                
+            except FutureTimeoutError:
+                # Cancel the running handler
+                handler_future.cancel()
+                self._handle_message_failure(queue_message, msg_id, delivery, "Handler timeout")
+                
         except Exception as e:
-            logger.error(
-                f"[{self.address}] ❌ Error processing message: {e}. "
-                f"Body: {queue_message.body}",
-                exc_info=True
+            self._handle_message_failure(queue_message, msg_id, delivery, str(e))
+
+    def _handle_message_failure(self, queue_message, msg_id, delivery, error_msg):
+        """Handle message processing failure with retry logic."""
+        logger.error(
+            f"[{self.address}] ❌ Error processing message: {error_msg}. "
+            f"Body: {queue_message.body}"
+        )
+        
+        # Track delivery attempts
+        self.delivery_attempts[msg_id] = self.delivery_attempts.get(msg_id, 0) + 1
+        attempt_count = self.delivery_attempts[msg_id]
+        
+        logger.info(
+            f"[{self.address}] Delivery attempt {attempt_count}/{self.max_delivery_attempts} "
+            f"for message {msg_id}. Body: {queue_message.body}"
+        )
+        
+        if attempt_count >= self.max_delivery_attempts:
+            # Max attempts reached - reject to send to DLQ
+            logger.warning(
+                f"[{self.address}] Max delivery attempts ({self.max_delivery_attempts}) reached - "
+                f"rejecting message to send to DLQ. Body: {queue_message.body}"
             )
-
-            #Track delivery attempts (client-side tracking because Artemis doesn't
-            #properly track delivery count with AMQP RELEASED disposition)
-            self.delivery_attempts[msg_id] = self.delivery_attempts.get(msg_id, 0) + 1
-            attempt_count = self.delivery_attempts[msg_id]
-
+            delivery.update(delivery.REJECTED)
+            delivery.settle()
+            
+            # Clear tracking for this message
+            del self.delivery_attempts[msg_id]
+        else:
+            # Release for immediate redelivery
             logger.info(
-                f"[{self.address}] Delivery attempt {attempt_count}/{self.max_delivery_attempts} "
-                f"for message {msg_id}. Body: {queue_message.body}"
+                f"[{self.address}] Releasing message for immediate redelivery "
+                f"(attempt {attempt_count}/{self.max_delivery_attempts}). Body: {queue_message.body}"
             )
-
-            if attempt_count >= self.max_delivery_attempts:
-                # Max attempts reached - reject to send to DLQ
-                logger.warning(
-                    f"[{self.address}] Max delivery attempts ({self.max_delivery_attempts}) reached - "
-                    f"rejecting message to send to DLQ. Body: {queue_message.body}"
-                )
-                event.delivery.update(event.delivery.REJECTED)
-                event.delivery.settle()
-
-                # Clear tracking for this message
-                del self.delivery_attempts[msg_id]
-            else:
-                # Release immediately - let broker handle redelivery
-                # Note: Artemis will redeliver immediately (no delay) for AMQP RELEASED
-                logger.info(
-                    f"[{self.address}] Releasing message for immediate redelivery "
-                    f"(attempt {attempt_count}/{self.max_delivery_attempts}). Body: {queue_message.body}"
-                )
-                event.delivery.update(event.delivery.RELEASED)
-                event.delivery.settle()
+            delivery.update(delivery.RELEASED)
+            delivery.settle()
 
     def on_connection_closed(self, event):
         """Called when connection is closed."""

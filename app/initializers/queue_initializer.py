@@ -63,7 +63,7 @@ class QueueInitializer:
         retry_backoff: float = 5.0,
         start_consumers: bool = True,
         consumer_retry_delay: int = 10,
-        consumer_max_retry_delay: int = 300
+        consumer_max_retry_delay: int = 60
     ):
         """
         Initialize queue initializer (singleton).
@@ -309,13 +309,13 @@ class QueueInitializer:
 
     def _start_consumers(self):
         """
-        Start consumers for all configured queues.
+        Start consumers for configured queues that have auto_consumer=true.
 
         Automatically discovers handlers from app/listeners folder.
-        For each queue, looks for app/listeners/{queue_name}.py with a queue_handler function.
+        For each queue with auto_consumer=true, looks for app/listeners/{queue_name}.py with a queue_handler function.
         If no handler found, uses default handler (None).
         """
-        logger.info("Starting consumers for all queues...")
+        logger.info("Starting consumers for queues with auto_consumer=true...")
 
         try:
             # Get all queue names from config
@@ -325,8 +325,23 @@ class QueueInitializer:
                 logger.warning("No queues found in configuration")
                 return
 
-            # Register a consumer for each queue
+            # Track consumers created
+            consumers_created = 0
+            consumers_skipped = 0
+
+            # Register a consumer for each queue that has auto_consumer=true
             for queue_name in queue_names:
+                # Get queue configuration
+                queue_config = self.config.get_queue_config(queue_name)
+                
+                # Check if auto_consumer is enabled (default to False if not specified)
+                auto_consumer = queue_config.get('auto_consumer', False)
+                
+                if not auto_consumer:
+                    logger.info(f"Skipping consumer for '{queue_name}' - auto_consumer=false")
+                    consumers_skipped += 1
+                    continue
+
                 # Discover handler for this queue
                 handler = self._discover_handler(queue_name)
 
@@ -337,11 +352,16 @@ class QueueInitializer:
 
                 # Register consumer (manager creates it internally)
                 self.consumer_manager.register_consumer(queue_name, handler)
+                consumers_created += 1
+
+            if consumers_created == 0:
+                logger.warning("No consumers created - no queues have auto_consumer=true")
+                return
 
             # Start all consumers (one thread per queue)
             self.consumer_manager.start()
 
-            logger.info("✓ All consumers started successfully")
+            logger.info(f"✓ Consumer summary: {consumers_created} started, {consumers_skipped} skipped")
 
         except Exception as e:
             logger.error(f"Failed to start consumers: {e}", exc_info=True)

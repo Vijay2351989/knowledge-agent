@@ -55,6 +55,8 @@ def queue_handler(message: QueueMessage):
     # Note: 'body' is now a dict if content_type is application/json
     if isinstance(body, dict) and body.get('data_id') == 'chat 12345':
         raise Exception(f"Unable to process chat")
+    if isinstance(body, dict) and body.get('data_id') == 'chat 12346':
+        time.sleep(150)
 
     logger.info("✓ Chat message processed successfully")
     logger.info("=" * 60)

@@ -206,13 +206,25 @@ class QueueProducer:
         if headers:
             logger.info(f"Message headers: {headers}")
 
+        # Get message TTL from queue config
+        message_ttl_seconds = self.config.get_queue_message_ttl(queue_name)
+        
         # Create AMQP message
-        msg = Message(
-            body=message_body,
-            content_type=content_type,
-            durable=True,  # Message survives broker restart
-            id=str(uuid.uuid4())  # Unique message ID
-        )
+        msg_kwargs = {
+            'body': message_body,
+            'content_type': content_type,
+            'durable': True,  # Message survives broker restart
+            'id': str(uuid.uuid4())  # Unique message ID
+        }
+        
+        # Only set TTL if not "never expire" (-1 or 0)
+        if message_ttl_seconds > 0:
+            msg_kwargs['ttl'] = message_ttl_seconds
+            logger.info(f"Message TTL set to {message_ttl_seconds} seconds for queue '{queue_name}'")
+        else:
+            logger.info(f"Message TTL disabled (never expire) for queue '{queue_name}'")
+        
+        msg = Message(**msg_kwargs)
 
         # Add custom headers if provided
         if headers:
