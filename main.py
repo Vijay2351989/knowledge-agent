@@ -1,6 +1,7 @@
 import logging
 import os
-from fastapi import FastAPI
+import uuid
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -10,6 +11,7 @@ from app.routes.category import router as category_router
 from app.routes.popular_question import router as popular_question_router
 from app.routes.cache import router as cache_router
 from app.routes.queue import router as queue_router
+from app.routes.websocket import router as websocket_router
 from app.initializers.app_initializer import AppInitializer
 
 # Configure logging
@@ -81,6 +83,9 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# Include the websocket routes
+app.include_router(websocket_router)
 
 # Include the chat routes (before static files)
 app.include_router(chat_router, prefix="/api")

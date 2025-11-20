@@ -7,10 +7,15 @@ WORKDIR /app/ui
 COPY ui/package*.json ./
 COPY ui/angular.json ./
 COPY ui/tsconfig*.json ./
+
+# Install dependencies first (cached layer)
+RUN npm install --ignore-scripts
+
+# Copy source files (this will bust cache when UI changes)
 COPY ui/src ./src
 
-# Clean any existing dist folder and install dependencies, then build
-RUN rm -rf dist && npm install --ignore-scripts && npm run build
+# Clean any existing dist folder and build
+RUN rm -rf dist && npm run build
 
 # Stage 2: Build Python dependencies
 FROM python:3.12-slim AS python-builder
@@ -18,7 +23,6 @@ FROM python:3.12-slim AS python-builder
 WORKDIR /app
 
 # Install build dependencies
-# Added cmake, swig, and libssl-dev for python-qpid-proton
 RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential \
     libpq-dev \
@@ -27,9 +31,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libssl-dev \
     && rm -rf /var/lib/apt/lists/*
 
-# Copy requirements and install dependencies
+# Copy requirements and install dependencies with WebSocket support
 COPY requirements.txt .
 RUN pip install --user --no-cache-dir -r requirements.txt
+
+# Ensure WebSocket support is installed
+RUN pip install --user --no-cache-dir "uvicorn[standard]" websockets
 
 # Stage 3: Final runtime image
 FROM python:3.12-slim
@@ -37,7 +44,6 @@ FROM python:3.12-slim
 WORKDIR /app
 
 # Install runtime dependencies only
-# Added libssl3 for python-qpid-proton runtime
 RUN apt-get update && apt-get install -y --no-install-recommends \
     libpq5 \
     libssl3 \

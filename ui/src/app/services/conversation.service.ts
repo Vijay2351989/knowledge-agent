@@ -3,31 +3,35 @@ import { HttpClient } from '@angular/common/http';
 import { Observable, of } from 'rxjs';
 import { delay } from 'rxjs/operators';
 import { Conversation, ConversationListResponse } from '../models/conversation.model';
-import { AuthService } from './auth.service';
+import { AgentContextService } from './agent-context.service';
+import { ApiConfigService } from './api-config.service';
 
 @Injectable({
   providedIn: 'root'
 })
 export class ConversationService {
-  private readonly API_BASE_URL = '/api/conversations';
+  private readonly API_BASE_URL: string;
 
   constructor(
     private http: HttpClient,
-    private authService: AuthService
-  ) {}
+    private agentContextService: AgentContextService,
+    private apiConfig: ApiConfigService
+  ) {
+    this.API_BASE_URL = `${this.apiConfig.getApiBaseUrl()}/conversations`;
+  }
 
   /**
    * Get user's conversation list
    * Currently returns dummy data of last 10 conversations
    */
   getConversationList(limit: number = 10): Observable<ConversationListResponse> {
-    // Get user info from auth service
-    const userId = this.authService.getUserId();
-    const workspaceId = this.authService.getWorkspaceId();
-    const agentId = this.authService.getAgentId();
-    const docsetName = this.authService.getDocsetName();
+    // Get user info from agent context service
+    const userId = this.agentContextService.getUserId();
+    const workspaceId = this.agentContextService.getWorkspaceId();
+    const agentId = this.agentContextService.getAgentId();
+    const docsetId = this.agentContextService.getDocsetId();
 
-    if (!userId || !workspaceId || !agentId || !docsetName) {
+    if (!userId || !workspaceId || !agentId || !docsetId) {
       return of({
         conversations: [],
         total: 0,
@@ -38,7 +42,7 @@ export class ConversationService {
     // For now, return dummy data
     // In a real application, this would call:
     // this.http.get<ConversationListResponse>(
-    //   `${this.API_BASE_URL}?userId=${userId}&workspaceId=${workspaceId}&agentId=${agentId}&docsetName=${docsetName}&limit=${limit}`
+    //   `${this.API_BASE_URL}?userId=${userId}&workspaceId=${workspaceId}&agentId=${agentId}&docsetId=${docsetId}&limit=${limit}`
     // )
     return of(this.generateDummyConversations(limit)).pipe(
       delay(500) // Simulate network delay

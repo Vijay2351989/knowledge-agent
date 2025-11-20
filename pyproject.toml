@@ -11,5 +11,6 @@ dependencies = [
     "requests>=2.32.5",
     "sqlalchemy>=2.0.44",
     "stomp.py>=8.1.0",
-    "uvicorn>=0.38.0",
+    "uvicorn[standard]>=0.38.0",
+    "websockets>=13.0",
 ]

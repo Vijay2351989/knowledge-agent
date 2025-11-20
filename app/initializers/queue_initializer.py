@@ -115,7 +115,7 @@ class QueueInitializer:
         retry_backoff: float = 5.0,
         start_consumers: bool = True,
         consumer_retry_delay: int = 10,
-        consumer_max_retry_delay: int = 300
+        consumer_max_retry_delay: int = 60
     ) -> 'QueueInitializer':
         """
         Get the singleton instance of QueueInitializer.

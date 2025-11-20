@@ -1,0 +1,33 @@
+.messages-container {
+  .message-connection {
+    border-left: 4px solid #28a745;
+  }
+  
+  .message-disconnection {
+    border-left: 4px solid #dc3545;
+  }
+  
+  .message-data {
+    border-left: 4px solid #007bff;
+  }
+  
+  .message-error {
+    border-left: 4px solid #ffc107;
+  }
+  
+  .message-default {
+    border-left: 4px solid #6c757d;
+  }
+}
+
+pre {
+  max-height: 200px;
+  overflow-y: auto;
+  font-size: 0.8rem;
+}
+
+.card-body {
+  .badge {
+    font-size: 0.75rem;
+  }
+}

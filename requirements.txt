@@ -59,7 +59,9 @@ typing-inspection==0.4.2
     # via pydantic
 urllib3==2.5.0
     # via requests
-uvicorn==0.38.0
+uvicorn[standard]==0.38.0
     # via knowledge-agent (pyproject.toml)
 websocket-client==1.9.0
     # via stomp-py
+websockets==13.1
+    # via uvicorn

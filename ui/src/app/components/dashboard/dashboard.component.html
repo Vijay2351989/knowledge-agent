@@ -1,31 +1,5 @@
-<div class="dashboard-container">
-  <!-- Header -->
-  <div class="dashboard-header">
-    <div class="header-content">
-      <div class="logo-section">
-        <img src="assets/icons/logo.svg" alt="Knowledge Agent Logo" class="logo">
-        <div class="header-text">
-          <h1>Knowledge Agent</h1>
-          <p>Lorem Ipsum is simply dummy text of the printing and typesetting industry.</p>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- Navigation Tabs and Content Wrapper -->
-  <div class="tabs-and-content-wrapper">
-    <!-- Navigation Tabs -->
-    <div class="tabs-container">
-      <div class="tabs">
-        <button *ngFor="let tab of tabs"
-                [class.active]="activeTab === tab.id"
-                (click)="setActiveTab(tab.id)"
-                class="tab-button">
-          {{ tab.label }}
-        </button>
-      </div>
-    </div>
-
+<div class="dashboard-wrapper">
+  <div class="dashboard-container" *ngIf="contextAvailable && websocketConnected; else errorTemplate">
     <!-- Main Content -->
     <div class="dashboard-content">
       <!-- Left Sidebar -->
@@ -49,6 +23,28 @@
         <app-sidebar-right></app-sidebar-right>
       </div>
     </div>
+    
+    <!-- WebSocket Debug Button (floating) -->
+    <button class="websocket-debug-btn" 
+            (click)="goToWebSocket()" 
+            title="WebSocket Debug">
+      🔌 WS
+    </button>
   </div>
 </div>
+
+<ng-template #errorTemplate>
+  <div class="error-container">
+    <div class="error-content">
+      <div *ngIf="!contextAvailable">
+        <h2>Context not available</h2>
+        <p>Please ensure all required context information is provided to access the dashboard.</p>
+      </div>
+      <div *ngIf="contextAvailable && !websocketConnected">
+        <h2>Connecting...</h2>
+        <p>Establishing WebSocket connection...</p>
+      </div>
+    </div>
+  </div>
+</ng-template>
 

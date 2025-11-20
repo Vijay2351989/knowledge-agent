@@ -6,25 +6,25 @@ import { ReactiveFormsModule, FormsModule } from '@angular/forms';
 
 import { AppRoutingModule } from './app-routing.module';
 import { AppComponent } from './app.component';
-import { HomeComponent } from './components/home/home.component';
 import { DashboardComponent } from './components/dashboard/dashboard.component';
 import { SidebarLeftComponent } from './components/sidebar-left/sidebar-left.component';
 import { MainContentComponent } from './components/main-content/main-content.component';
 import { SidebarRightComponent } from './components/sidebar-right/sidebar-right.component';
 import { ChatComponent } from './components/chat/chat.component';
-import { LoginComponent } from './components/login/login.component';
+
+import { WebsocketComponent } from './components/websocket/websocket.component';
 import { ApiKeyInterceptor } from './interceptors/api-key.interceptor';
+import { ApiConfigService } from './services/api-config.service';
 
 @NgModule({
   declarations: [
     AppComponent,
-    HomeComponent,
     DashboardComponent,
     SidebarLeftComponent,
     MainContentComponent,
     SidebarRightComponent,
     ChatComponent,
-    LoginComponent
+    WebsocketComponent
   ],
   imports: [
     BrowserModule,
@@ -35,6 +35,7 @@ import { ApiKeyInterceptor } from './interceptors/api-key.interceptor';
     FormsModule
   ],
   providers: [
+    ApiConfigService,
     {
       provide: HTTP_INTERCEPTORS,
       useClass: ApiKeyInterceptor,

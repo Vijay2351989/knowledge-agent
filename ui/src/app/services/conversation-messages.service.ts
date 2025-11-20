@@ -2,19 +2,23 @@ import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable, of } from 'rxjs';
 import { delay } from 'rxjs/operators';
+import { ApiConfigService } from './api-config.service';
 import { ConversationMessagesResponse, MessagePair, ChatMessage, ChatResponse } from '../models/message.model';
-import { AuthService } from './auth.service';
+import { AgentContextService } from './agent-context.service';
 
 @Injectable({
   providedIn: 'root'
 })
 export class ConversationMessagesService {
-  private readonly API_BASE_URL = '/api/conversations';
+  private readonly API_BASE_URL: string;
 
   constructor(
     private http: HttpClient,
-    private authService: AuthService
-  ) {}
+    private agentContextService: AgentContextService,
+    private apiConfig: ApiConfigService
+  ) {
+    this.API_BASE_URL = `${this.apiConfig.getApiBaseUrl()}/conversations`;
+  }
 
   /**
    * Send a message and get assistant response
@@ -22,12 +26,12 @@ export class ConversationMessagesService {
    * @param conversationId - The conversation ID where the message is being sent (optional for new conversations)
    */
   sendMessage(message: string, conversationId?: string): Observable<ChatResponse> {
-    const userId = this.authService.getUserId();
-    const workspaceId = this.authService.getWorkspaceId();
-    const agentId = this.authService.getAgentId();
-    const docsetName = this.authService.getDocsetName();
+    const userId = this.agentContextService.getUserId();
+    const workspaceId = this.agentContextService.getWorkspaceId();
+    const agentId = this.agentContextService.getAgentId();
+    const docsetId = this.agentContextService.getDocsetId();
 
-    if (!userId || !workspaceId || !agentId || !docsetName) {
+    if (!userId || !workspaceId || !agentId || !docsetId) {
       return of({
         id: 'error',
         confidence: 'Error',
@@ -42,7 +46,7 @@ export class ConversationMessagesService {
       userId: userId,
       workspaceId: workspaceId,
       agentId: agentId,
-      docsetName: docsetName
+      docsetId: docsetId
     };
 
     // For now, return dummy data
@@ -61,13 +65,12 @@ export class ConversationMessagesService {
    * Currently returns dummy data of last 10 message pairs
    */
   getConversationMessages(conversationId: string, limit: number = 10): Observable<ConversationMessagesResponse> {
-    // Get user info from auth service
-    const userId = this.authService.getUserId();
-    const workspaceId = this.authService.getWorkspaceId();
-    const agentId = this.authService.getAgentId();
-    const docsetName = this.authService.getDocsetName();
+    const userId = this.agentContextService.getUserId();
+    const workspaceId = this.agentContextService.getWorkspaceId();
+    const agentId = this.agentContextService.getAgentId();
+    const docsetId = this.agentContextService.getDocsetId();
 
-    if (!userId || !workspaceId || !agentId || !docsetName || !conversationId) {
+    if (!userId || !workspaceId || !agentId || !docsetId || !conversationId) {
       return of({
         conversationId: conversationId,
         messagePairs: [],

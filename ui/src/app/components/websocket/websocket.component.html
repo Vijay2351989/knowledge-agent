@@ -1,0 +1,83 @@
+<div class="container-fluid mt-4">
+  <div class="row">
+    <div class="col-12">
+      <div class="card">
+        <div class="card-header d-flex justify-content-between align-items-center">
+          <h3 class="mb-0">WebSocket Messages</h3>
+          <div class="d-flex align-items-center">
+            <span class="badge me-2" [class]="isConnected ? 'bg-success' : 'bg-danger'">
+              {{ isConnected ? 'Connected' : 'Disconnected' }}
+            </span>
+            <small class="text-muted">Client: {{ clientId }}</small>
+          </div>
+        </div>
+        
+        <div class="card-body">
+          <!-- Controls -->
+          <div class="mb-3">
+            <button class="btn btn-primary me-2" 
+                    (click)="sendTestMessage()" 
+                    [disabled]="!isConnected">
+              <i class="bi bi-send"></i> Send Test Message
+            </button>
+            <button class="btn btn-outline-secondary me-2" 
+                    (click)="refreshMessages()">
+              <i class="bi bi-arrow-clockwise"></i> Refresh
+            </button>
+            <button class="btn btn-outline-warning me-2" 
+                    (click)="reconnect()">
+              <i class="bi bi-arrow-repeat"></i> Reconnect
+            </button>
+            <button class="btn btn-outline-danger" 
+                    (click)="clearMessages()">
+              <i class="bi bi-trash"></i> Clear Messages
+            </button>
+          </div>
+
+          <!-- Messages List -->
+          <div class="messages-container" style="max-height: 600px; overflow-y: auto;">
+            <h5 class="mb-3">Messages ({{ messages.length }})</h5>
+            
+            <div *ngIf="messages.length === 0" class="alert alert-info">
+              <i class="bi bi-info-circle"></i> No WebSocket messages received yet.
+            </div>
+
+            <div *ngFor="let message of messages; trackBy: trackByMessageId" 
+                 class="card mb-2" 
+                 [ngClass]="getMessageTypeClass(message.type)">
+              <div class="card-body p-3">
+                <div class="d-flex justify-content-between align-items-start mb-2">
+                  <span class="badge" [ngClass]="{
+                    'bg-success': message.type === 'connection',
+                    'bg-danger': message.type === 'disconnection',
+                    'bg-primary': message.type === 'message',
+                    'bg-warning': message.type === 'error'
+                  }">
+                    {{ message.type | titlecase }}
+                  </span>
+                  <small class="text-muted">{{ message.timestamp | date:'medium' }}</small>
+                </div>
+                
+                <div class="message-content">
+                  <p class="mb-1">{{ message.message }}</p>
+                  
+                  <div class="small text-muted mb-2">
+                    <span class="me-3">Client: {{ message.clientId }}</span>
+                    <span *ngIf="message.jobId" class="me-3">Job: {{ message.jobId }}</span>
+                  </div>
+                  
+                  <div *ngIf="message.data" class="mt-2">
+                    <details>
+                      <summary class="text-primary" style="cursor: pointer;">Show Data</summary>
+                      <pre class="mt-2 p-2 bg-light rounded small">{{ message.data | json }}</pre>
+                    </details>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

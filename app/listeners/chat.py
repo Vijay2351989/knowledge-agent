@@ -7,8 +7,10 @@ This handler processes messages from the 'chat' queue.
 import json
 import logging
 import time
+import asyncio
 from typing import Any
 from app.queue_qpid import QueueMessage
+from app.routes.websocket import send_websocket_notification_async
 
 logger = logging.getLogger(__name__)
 
@@ -24,6 +26,8 @@ def queue_handler(message: QueueMessage):
                  - message.id: Message ID
                  - message.content_type: MIME type of content
     """
+    logger.info("=" * 60)
+    logger.info("🎯 CUSTOM CHAT QUEUE HANDLER CALLED")
     logger.info("=" * 60)
     logger.info("CHAT QUEUE HANDLER")
     logger.info(f"Message ID: {message.id}")
@@ -44,19 +48,26 @@ def queue_handler(message: QueueMessage):
     logger.info(f"Message Properties: {message.properties}")
     logger.info("Processing chat queue message...")
 
-    # Add your business logic here
-    # For example:
-    # - Use the parsed 'body' (dict/list if JSON, string otherwise)
-    # - Store in database
-    # - Send notifications
-    # - Update chat history
+    # Extract target client ID from message body if present
+    target_client_id = None
+    if isinstance(body, dict):
+        target_client_id = body.get('client_id')
+        if target_client_id:
+            logger.info(f"🎯 Target client specified: {target_client_id}")
+        else:
+            logger.info("📢 Broadcasting to all clients (no client_id specified)")
 
-    # Example: Check if message body has specific data_id
-    # Note: 'body' is now a dict if content_type is application/json
-    if isinstance(body, dict) and body.get('data_id') == 'chat 12345':
-        raise Exception(f"Unable to process chat")
-    if isinstance(body, dict) and body.get('data_id') == 'chat 12346':
-        time.sleep(150)
+    # Notify WebSocket clients (targeted or broadcast)
+    notification_message = json.dumps({
+        'type': 'chat_queue_processed',
+        'message_id': message.id,
+        'content_type': message.content_type,
+        'body': body,
+        'timestamp': time.time(),
+        'status': 'processed'
+    })
+    
+    send_websocket_notification_async(notification_message, target_client_id)
 
     logger.info("✓ Chat message processed successfully")
     logger.info("=" * 60)

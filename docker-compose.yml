@@ -94,12 +94,15 @@ services:
       API_KEY: sk_live_51234567890abcdefghijklmnopqrstuvwxyz
       DOCKER_BUILDKIT: 1
       #ARTEMIS_HOST: host.docker.internal
+      MAX_CONNECTIONS: 2
     ports:
       - "8000:8000"
     depends_on:
       postgres:
         condition: service_healthy
       artemis:
+        condition: service_healthy
+      infinispan:
         condition: service_healthy
       # Removed infinispan dependency - using external server
     volumes:

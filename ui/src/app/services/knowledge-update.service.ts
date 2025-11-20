@@ -3,7 +3,7 @@ import { HttpClient } from '@angular/common/http';
 import { Observable, of } from 'rxjs';
 import { delay } from 'rxjs/operators';
 import { KnowledgeUpdate, KnowledgeUpdateListResponse } from '../models/knowledge-update.model';
-import { AuthService } from './auth.service';
+import { AgentContextService } from './agent-context.service';
 
 @Injectable({
   providedIn: 'root'
@@ -13,7 +13,7 @@ export class KnowledgeUpdateService {
 
   constructor(
     private http: HttpClient,
-    private authService: AuthService
+    private agentContextService: AgentContextService
   ) {}
 
   /**
@@ -21,13 +21,13 @@ export class KnowledgeUpdateService {
    * Currently returns dummy data of last 5 updates
    */
   getKnowledgeUpdatesList(limit: number = 5): Observable<KnowledgeUpdateListResponse> {
-    // Get user info from auth service
-    const userId = this.authService.getUserId();
-    const workspaceId = this.authService.getWorkspaceId();
-    const agentId = this.authService.getAgentId();
-    const docsetName = this.authService.getDocsetName();
+    // Get user info from agent context service
+    const userId = this.agentContextService.getUserId();
+    const workspaceId = this.agentContextService.getWorkspaceId();
+    const agentId = this.agentContextService.getAgentId();
+    const docsetId = this.agentContextService.getDocsetId();
 
-    if (!userId || !workspaceId || !agentId || !docsetName) {
+    if (!userId || !workspaceId || !agentId || !docsetId) {
       return of({
         updates: [],
         total: 0,
@@ -38,7 +38,7 @@ export class KnowledgeUpdateService {
     // For now, return dummy data
     // In a real application, this would call:
     // this.http.get<KnowledgeUpdateListResponse>(
-    //   `${this.API_BASE_URL}?userId=${userId}&workspaceId=${workspaceId}&agentId=${agentId}&docsetName=${docsetName}&limit=${limit}`
+    //   `${this.API_BASE_URL}?userId=${userId}&workspaceId=${workspaceId}&agentId=${agentId}&docsetId=${docsetId}&limit=${limit}`
     // )
     return of(this.generateDummyUpdates(limit)).pipe(
       delay(500) // Simulate network delay

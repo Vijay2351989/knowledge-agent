@@ -179,26 +179,6 @@ under the License.
 				<auto-create-queues>true</auto-create-queues>
 				<auto-create-addresses>true</auto-create-addresses>
 			</address-setting>
-			<!-- ESB and CA Reply Queue Auto-Cleanup: Enable auto-delete for all reply queues -->
-			<address-setting match="*REPLY*">
-				<dead-letter-address>DLQ</dead-letter-address>
-				<expiry-address>ExpiryQueue</expiry-address>
-				<redelivery-delay>0</redelivery-delay>
-				<message-counter-history-day-limit>10</message-counter-history-day-limit>
-				<address-full-policy>PAGE</address-full-policy>
-				<auto-create-queues>true</auto-create-queues>
-				<auto-create-addresses>true</auto-create-addresses>
-				<auto-delete-queues>true</auto-delete-queues>
-				<auto-delete-addresses>true</auto-delete-addresses>
-				<!-- Auto-delete delay: 10 minutes for all reply queues -->
-				<auto-delete-queues-delay>600000</auto-delete-queues-delay>
-				<auto-delete-addresses-delay>600000</auto-delete-addresses-delay>
-				<!-- Message expiry: 1 hour for orphaned messages -->
-				<expiry-delay>3600000</expiry-delay>
-				<!-- Smaller page size for temporary queues -->
-				<page-size-bytes>1M</page-size-bytes>
-				<max-size-bytes>10M</max-size-bytes>
-			</address-setting>
             <!-- Knowledge agent queues -->
          <address-setting match="knowledge-agent.#">
 				<dead-letter-address>DLQ</dead-letter-address>
